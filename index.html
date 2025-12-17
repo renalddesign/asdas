@@ -1,0 +1,296 @@
+import React, { useState, useEffect } from 'react';
+import { initializeApp } from 'firebase/app';
+import { 
+  getFirestore, 
+  collection, 
+  onSnapshot, 
+  addDoc, 
+  query, 
+  setDoc,
+  doc
+} from 'firebase/firestore';
+import { 
+  getAuth, 
+  signInAnonymously, 
+  onAuthStateChanged,
+  signInWithCustomToken 
+} from 'firebase/auth';
+import { Gift, MapPin, Calendar, Clock, CheckCircle, XCircle, Users } from 'lucide-react';
+
+// --- Firebase Configuration ---
+const firebaseConfig = JSON.parse(__firebase_config);
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const appId = typeof __app_id !== 'undefined' ? __app_id : 'birthday-invite-app';
+
+export default function App() {
+  const [user, setUser] = useState(null);
+  const [guests, setGuests] = useState([]);
+  const [name, setName] = useState('');
+  const [status, setStatus] = useState('coming'); 
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    const initAuth = async () => {
+      try {
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+      } catch (error) {
+        console.error("Auth error:", error);
+      }
+    };
+    initAuth();
+    const unsubscribe = onAuthStateChanged(auth, (u) => {
+      setUser(u);
+    });
+    return () => unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    const guestsRef = collection(db, 'artifacts', appId, 'public', 'data', 'guests');
+    const unsubscribe = onSnapshot(guestsRef, (snapshot) => {
+      const guestsList = snapshot.docs.map(doc => ({
+        id: doc.id,
+        ...doc.data()
+      }));
+      setGuests(guestsList.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0)));
+      setLoading(false);
+    }, (error) => {
+      console.error("Firestore error:", error);
+      setLoading(false);
+    });
+    return () => unsubscribe();
+  }, [user]);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!name.trim() || !user) return;
+    setSubmitting(true);
+    try {
+      const guestsRef = collection(db, 'artifacts', appId, 'public', 'data', 'guests');
+      await addDoc(guestsRef, {
+        name: name.trim(),
+        status: status,
+        userId: user.uid,
+        timestamp: Date.now()
+      });
+      setName('');
+    } catch (error) {
+      console.error("Error saving RSVP:", error);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const comingCount = guests.filter(g => g.status === 'coming').length;
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900 font-sans selection:bg-rose-100 flex flex-col">
+      {/* Hero Section - Improved heights and padding */}
+      <header className="relative min-h-[50vh] md:min-h-[60vh] flex items-center justify-center overflow-hidden bg-rose-500 py-20">
+        <div className="absolute inset-0 opacity-30 bg-[url('https://images.unsplash.com/photo-1530103862676-fa8c9d34b689?auto=format&fit=crop&q=80&w=2070')] bg-cover bg-center"></div>
+        <div className="relative text-center text-white px-6 z-10">
+          <h1 className="text-5xl md:text-8xl font-black mb-6 tracking-tight drop-shadow-lg">
+            Happy Birthday!
+          </h1>
+          <p className="text-xl md:text-3xl font-light italic opacity-95 drop-shadow-md">
+            Приглашаю тебя на мой праздник
+          </p>
+        </div>
+        {/* Decorative Wave or Fade */}
+        <div className="absolute bottom-0 left-0 right-0 h-32 bg-gradient-to-t from-slate-50 to-transparent"></div>
+      </header>
+
+      {/* Main Content Area */}
+      <main className="max-w-6xl mx-auto px-4 w-full -mt-20 relative z-20 pb-20">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+          
+          {/* Left Column: Info & Form */}
+          <div className="lg:col-span-8 space-y-8">
+            {/* Info Card */}
+            <section className="bg-white rounded-[2.5rem] shadow-2xl p-8 md:p-12 border border-slate-100">
+              <h2 className="text-3xl font-bold mb-10 flex items-center gap-3">
+                <Gift className="text-rose-500" size={32} /> Детали встречи
+              </h2>
+              
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
+                <div className="flex items-start gap-5">
+                  <div className="bg-rose-100 p-4 rounded-2xl text-rose-600 shadow-sm">
+                    <Calendar size={28} />
+                  </div>
+                  <div>
+                    <p className="text-xs text-slate-400 uppercase font-black tracking-widest mb-1">Когда</p>
+                    <p className="text-xl font-bold">15 Июля 2024</p>
+                  </div>
+                </div>
+
+                <div className="flex items-start gap-5">
+                  <div className="bg-amber-100 p-4 rounded-2xl text-amber-600 shadow-sm">
+                    <Clock size={28} />
+                  </div>
+                  <div>
+                    <p className="text-xs text-slate-400 uppercase font-black tracking-widest mb-1">Во сколько</p>
+                    <p className="text-xl font-bold">18:00 — 23:00</p>
+                  </div>
+                </div>
+
+                <div className="flex items-start gap-5 md:col-span-2 bg-slate-50 p-6 rounded-3xl border border-slate-100">
+                  <div className="bg-blue-100 p-4 rounded-2xl text-blue-600 shadow-sm flex-shrink-0">
+                    <MapPin size={28} />
+                  </div>
+                  <div>
+                    <p className="text-xs text-slate-400 uppercase font-black tracking-widest mb-1">Где встречаемся</p>
+                    <p className="text-xl font-bold text-slate-800">
+                      Лофт "Атмосфера"
+                    </p>
+                    <p className="text-slate-500 mt-1">ул. Примерная, д. 42, 3 этаж (вход со двора)</p>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* RSVP Form */}
+            <section id="rsvp" className="bg-white rounded-[2.5rem] shadow-2xl p-8 md:p-12 border border-slate-100 transition-all hover:shadow-rose-100/50">
+              <h2 className="text-3xl font-bold mb-8 flex items-center gap-3">
+                <CheckCircle className="text-emerald-500" size={32} /> Ты придешь?
+              </h2>
+              
+              <form onSubmit={handleSubmit} className="space-y-6">
+                <div className="relative">
+                  <label className="block text-sm font-bold text-slate-500 uppercase tracking-wider mb-2 ml-1">Твое имя</label>
+                  <input 
+                    type="text" 
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="Как тебя зовут?"
+                    className="w-full px-6 py-4 rounded-2xl border-2 border-slate-100 focus:border-rose-400 focus:ring-4 focus:ring-rose-50 transition-all outline-none text-lg"
+                    required
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <button
+                    type="button"
+                    onClick={() => setStatus('coming')}
+                    className={`flex items-center justify-center gap-3 p-5 rounded-2xl border-2 transition-all duration-300 ${
+                      status === 'coming' 
+                        ? 'border-emerald-500 bg-emerald-50 text-emerald-700 shadow-lg scale-[1.02]' 
+                        : 'border-slate-100 bg-white text-slate-400 hover:border-slate-200'
+                    }`}
+                  >
+                    <CheckCircle size={24} className={status === 'coming' ? 'animate-pulse' : ''} />
+                    <span className="font-bold text-lg">Конечно приду!</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStatus('not_coming')}
+                    className={`flex items-center justify-center gap-3 p-5 rounded-2xl border-2 transition-all duration-300 ${
+                      status === 'not_coming' 
+                        ? 'border-rose-500 bg-rose-50 text-rose-700 shadow-lg scale-[1.02]' 
+                        : 'border-slate-100 bg-white text-slate-400 hover:border-slate-200'
+                    }`}
+                  >
+                    <XCircle size={24} />
+                    <span className="font-bold text-lg">Не получится :(</span>
+                  </button>
+                </div>
+
+                <button 
+                  type="submit"
+                  disabled={submitting || !name}
+                  className="w-full bg-slate-900 text-white font-black text-xl py-5 rounded-2xl hover:bg-black disabled:opacity-50 transition-all shadow-xl active:scale-[0.98] mt-4"
+                >
+                  {submitting ? 'Отправляем...' : 'Подтвердить ответ'}
+                </button>
+              </form>
+            </section>
+          </div>
+
+          {/* Right Column: Guest List */}
+          <div className="lg:col-span-4">
+            <section className="bg-white rounded-[2.5rem] shadow-xl p-8 border border-slate-100 lg:sticky lg:top-8 max-h-[calc(100vh-4rem)] flex flex-col">
+              <div className="flex items-center justify-between mb-8 flex-shrink-0">
+                <h2 className="text-2xl font-bold flex items-center gap-2">
+                  <Users className="text-slate-400" /> Гости
+                </h2>
+                <div className="flex flex-col items-end">
+                  <span className="text-2xl font-black text-emerald-600 leading-none">{comingCount}</span>
+                  <span className="text-[10px] text-slate-400 uppercase font-bold tracking-tighter">подтвердили</span>
+                </div>
+              </div>
+
+              <div className="space-y-4 overflow-y-auto pr-2 custom-scrollbar flex-grow">
+                {loading ? (
+                  <div className="flex flex-col items-center py-10 gap-3">
+                    <div className="w-8 h-8 border-4 border-rose-200 border-t-rose-500 rounded-full animate-spin"></div>
+                    <p className="text-slate-400 text-sm animate-pulse">Загружаем список...</p>
+                  </div>
+                ) : guests.length === 0 ? (
+                  <div className="text-center py-12 px-6 bg-slate-50 rounded-3xl border-2 border-dashed border-slate-200">
+                    <p className="text-slate-400 text-sm italic">Пока никого нет. Стань первым гостем!</p>
+                  </div>
+                ) : (
+                  guests.map((guest) => (
+                    <div 
+                      key={guest.id} 
+                      className={`flex items-center justify-between p-4 rounded-2xl border-2 transition-all ${
+                        guest.status === 'coming' 
+                        ? 'border-emerald-50 bg-emerald-50/30' 
+                        : 'border-slate-50 bg-slate-50 opacity-50'
+                      }`}
+                    >
+                      <div className="flex flex-col overflow-hidden">
+                        <span className={`font-bold truncate ${guest.status === 'coming' ? 'text-slate-800' : 'text-slate-400 line-through'}`}>
+                          {guest.name}
+                        </span>
+                        <span className="text-[10px] text-slate-400 font-medium">
+                          {new Date(guest.timestamp).toLocaleDateString()} в {new Date(guest.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                      </div>
+                      <div className={`p-1.5 rounded-full text-white shadow-sm flex-shrink-0 ${guest.status === 'coming' ? 'bg-emerald-500' : 'bg-slate-300'}`}>
+                        {guest.status === 'coming' ? <CheckCircle size={16} /> : <XCircle size={16} />}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </section>
+          </div>
+
+        </div>
+      </main>
+
+      <footer className="mt-auto py-12 bg-white border-t border-slate-100">
+        <div className="max-w-4xl mx-auto px-4 text-center space-y-4">
+          <p className="text-xl font-medium text-slate-600">До встречи на празднике! 🎂✨</p>
+          <div className="flex justify-center gap-4 opacity-30 text-[10px] font-mono tracking-tighter">
+            <span>APP_ID: {appId}</span>
+            <span>STORAGE: FIRESTORE_LIVE</span>
+          </div>
+        </div>
+      </footer>
+
+      <style>{`
+        .custom-scrollbar::-webkit-scrollbar {
+          width: 5px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+          background: transparent;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+          background: #e2e8f0;
+          border-radius: 20px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+          background: #cbd5e1;
+        }
+      `}</style>
+    </div>
+  );
+}
